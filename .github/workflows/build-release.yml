@@ -3,6 +3,10 @@ name: Build & Release (Android APK, Windows, Linux)
 on:
   push:
     branches: [ main ]
+    paths:
+      - 'project/**'
+      - 'native/src/**'
+      - 'native/CMakeLists.txt'
     tags: [ 'v*' ]
   workflow_dispatch:
 

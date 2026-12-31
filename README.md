@@ -17,7 +17,12 @@ A faithful, upgraded 3D endless runner rebuild of [subway-dash-3d](https://githu
 - **Live F3 / Touch Tech Overlay**: Toggle anytime (press `F3` or tap `F3` on mobile) to see live Recast navmesh wireframes, DetourCrowd steering paths, and real-time counters for all 5 tools
 - **Mobile & Desktop Ready**: Touch swipe + double-tap hoverboard + on-screen HUD buttons for Android, plus Keyboard (`WASD`/Arrows, `Space`, `Shift`/`E`, `P`/`Esc`, `T`, `M`, `F3`), Mouse-drag swipe, and Gamepad
 
-## Download & Play (Android Phone / Windows PC)
+## Play Instantly in Your Browser (Phone & Desktop)
+**[Play Subway Dash 3D (5-Tool WASM Edition)](https://yamipubg12-debug.github.io/subway-dash-3d-godot/)** — runs directly in **Android Chrome**, **iPhone Safari**, and Desktop browsers with zero install!
+- Powered by real C++ **JoltPhysics 5.7**, **Effekseer 1.8**, and **Recast/DetourCrowd 1.6** compiled to single-threaded WebAssembly (`web/public/wasm/subway_core.wasm`), plus procedural **Terrain3D Canyon Pass** & **Voxel Crystal Tunnels** + live carvable voxel barriers.
+- Tap **BIOME** (`B`) to switch between Urban / Canyon / Voxel anytime, and tap **F3** (`F3`) to inspect live 3D Recast NavMesh wireframes and real-time counters for all 5 engines.
+
+## Download & Play (Android APK / Windows PC / Godot 4.6)
 Check the **[Releases](../../releases/latest)** page (built automatically by GitHub Actions):
 - **Android Phone**: Download `SubwayDash3D-Android-arm64.apk` and install directly on Android (arm64-v8a).
 - **Windows PC**: Download `SubwayDash3D-Windows-x86_64.zip`, extract, and run `SubwayDash3D-Windows-x86_64.exe`.

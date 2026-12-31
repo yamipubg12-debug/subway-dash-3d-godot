@@ -1,7 +1,10 @@
-# Godot cache & build outputs
+# Godot & Web build outputs
 project/.godot/
 dist/
 native/build*/
+native/wasm/build*/
+web/node_modules/
+web/dist/
 
 # Compiled native binaries (produced by local build & GitHub Actions Releases)
 project/addons/subway_core/bin/*.so
