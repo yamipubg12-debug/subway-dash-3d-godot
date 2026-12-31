@@ -1,0 +1,14 @@
+[configuration]
+
+entry_symbol = "subway_core_library_init"
+compatibility_minimum = "4.5"
+reloadable = true
+
+[libraries]
+
+linux.debug.x86_64 = "res://addons/subway_core/bin/libsubway_core.linux.debug.x86_64.so"
+linux.release.x86_64 = "res://addons/subway_core/bin/libsubway_core.linux.release.x86_64.so"
+windows.debug.x86_64 = "res://addons/subway_core/bin/libsubway_core.windows.debug.x86_64.dll"
+windows.release.x86_64 = "res://addons/subway_core/bin/libsubway_core.windows.release.x86_64.dll"
+android.debug.arm64 = "res://addons/subway_core/bin/libsubway_core.android.debug.arm64.so"
+android.release.arm64 = "res://addons/subway_core/bin/libsubway_core.android.release.arm64.so"

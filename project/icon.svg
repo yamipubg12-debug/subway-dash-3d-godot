@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1884e6"/>
+      <stop offset="100%" stop-color="#0b1730"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="url(#bg)"/>
+  <path d="M22 104 L46 52 L82 52 L106 104 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="4"/>
+  <path d="M40 104 L55 56 M88 104 L73 56 M64 104 L64 56" stroke="#94a3b8" stroke-width="3" stroke-dasharray="6 5"/>
+  <rect x="44" y="24" width="40" height="36" rx="8" fill="#ef4444" stroke="#ffffff" stroke-width="3"/>
+  <rect x="51" y="31" width="26" height="12" rx="3" fill="#bae6fd"/>
+  <circle cx="54" cy="51" r="4" fill="#fef08a"/>
+  <circle cx="74" cy="51" r="4" fill="#fef08a"/>
+  <text x="64" y="119" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="16" fill="url(#gold)">DASH 3D</text>
+</svg>

@@ -1,0 +1,19 @@
+# Godot cache & build outputs
+project/.godot/
+dist/
+native/build*/
+
+# Compiled native binaries (produced by local build & GitHub Actions Releases)
+project/addons/subway_core/bin/*.so
+project/addons/subway_core/bin/*.dll
+project/addons/subway_core/bin/*.lib
+project/addons/subway_core/bin/*.exp
+project/addons/subway_core/bin/*.pdb
+project/addons/terrain_3d/bin/
+project/addons/zylann.voxel/bin/
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

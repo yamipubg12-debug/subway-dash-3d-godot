@@ -1,0 +1,333 @@
+name: Build & Release (Android APK, Windows, Linux)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: 4.6.3-stable
+  TERRAIN3D_TAG: v1.1.0-stable
+  VOXEL_TAG: v1.7x
+  GODOT_CPP_COMMIT: 7d69bf214ce5f4bd2a75ce9047f606bdd536e679
+
+jobs:
+  build-linux:
+    name: Build Linux x86_64 + Verify All 5 Tools
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build unzip
+
+      - name: Clone & build JoltPhysics, Effekseer, Recast, godot-cpp
+        run: |
+          mkdir -p deps stage
+          STAGE="$PWD/stage"
+
+          git clone --depth 1 https://github.com/jrouwe/JoltPhysics.git deps/JoltPhysics
+          cmake -S deps/JoltPhysics/Build -B deps/JoltPhysics/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$STAGE" \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DINTERPROCEDURAL_OPTIMIZATION=OFF \
+            -DTARGET_HELLO_WORLD=OFF -DTARGET_UNIT_TESTS=OFF -DTARGET_PERFORMANCE_TEST=OFF \
+            -DTARGET_SAMPLES=OFF -DTARGET_VIEWER=OFF
+          cmake --build deps/JoltPhysics/build -j$(nproc) --target Jolt
+          cmake --install deps/JoltPhysics/build
+
+          git clone --depth 1 https://github.com/effekseer/Effekseer.git deps/Effekseer
+          cmake -S deps/Effekseer -B deps/Effekseer/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$STAGE" \
+            -DBUILD_EXAMPLES=OFF -DBUILD_VIEWER=OFF -DBUILD_EDITOR=OFF \
+            -DBUILD_TOOLS=OFF -DBUILD_GL=OFF -DUSE_OPENAL=OFF
+          cmake --build deps/Effekseer/build -j$(nproc)
+          cmake --install deps/Effekseer/build
+
+          git clone --depth 1 https://github.com/recastnavigation/recastnavigation.git deps/recastnavigation
+          cmake -S deps/recastnavigation -B deps/recastnavigation/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$STAGE" \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DRECASTNAVIGATION_DEMO=OFF \
+            -DRECASTNAVIGATION_EXAMPLES=OFF -DRECASTNAVIGATION_TESTS=OFF
+          cmake --build deps/recastnavigation/build -j$(nproc)
+          cmake --install deps/recastnavigation/build
+
+          git clone https://github.com/godotengine/godot-cpp.git deps/godot-cpp
+          git -C deps/godot-cpp checkout ${{ env.GODOT_CPP_COMMIT }}
+
+      - name: Build subway_core (Linux debug & release)
+        run: |
+          STAGE="$PWD/stage"
+          for MODE in release debug; do
+            cmake -S native -B "native/build_linux_${MODE}" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_PREFIX_PATH="$STAGE" \
+              -DGODOT_CPP_DIR="$PWD/deps/godot-cpp" \
+              -DSUBWAY_TARGET_PLATFORM=linux \
+              -DSUBWAY_TARGET_BUILD="${MODE}" \
+              -DSUBWAY_TARGET_ARCH=x86_64
+            cmake --build "native/build_linux_${MODE}" -j$(nproc)
+          done
+          strip --strip-unneeded project/addons/subway_core/bin/libsubway_core.linux.*.so
+
+      - name: Fetch Terrain3D & godot_voxel binaries and run Godot 4.6 verification
+        run: |
+          curl -sSL "https://github.com/TokisanGames/Terrain3D/releases/download/${TERRAIN3D_TAG}/Terrain3D_${TERRAIN3D_TAG}.zip" -o terrain3d.zip
+          unzip -o terrain3d.zip 'addons/terrain_3d/bin/libterrain.linux.*' -d project/
+
+          curl -sSL "https://github.com/Zylann/godot_voxel/releases/download/${VOXEL_TAG}/GodotVoxelExtension.zip" -o voxel.zip
+          unzip -o voxel.zip 'addons/zylann.voxel/bin/libvoxel.linux.*' -d project/
+
+          curl -sSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o godot.zip
+          unzip -o godot.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+
+          ./"Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path project --import
+          ./"Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path project --script res://tests/verify_all_tools.gd
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subway-core-linux
+          path: project/addons/subway_core/bin/libsubway_core.linux.*.so
+
+  build-windows:
+    name: Build Windows x86_64 (.dll)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone & build JoltPhysics, Effekseer, Recast, godot-cpp (MSVC /MT)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path deps, stage | Out-Null
+          $STAGE = "$PWD/stage" -replace '\\','/'
+
+          git clone --depth 1 https://github.com/jrouwe/JoltPhysics.git deps/JoltPhysics
+          cmake -S deps/JoltPhysics/Build -B deps/JoltPhysics/build -A x64 `
+            -DCMAKE_INSTALL_PREFIX="$STAGE" `
+            -DUSE_STATIC_MSVC_RUNTIME_LIBRARY=ON `
+            -DINTERPROCEDURAL_OPTIMIZATION=OFF `
+            -DTARGET_HELLO_WORLD=OFF -DTARGET_UNIT_TESTS=OFF -DTARGET_PERFORMANCE_TEST=OFF `
+            -DTARGET_SAMPLES=OFF -DTARGET_VIEWER=OFF
+          cmake --build deps/JoltPhysics/build --config Release --target Jolt --parallel
+          cmake --install deps/JoltPhysics/build --config Release
+
+          git clone --depth 1 https://github.com/effekseer/Effekseer.git deps/Effekseer
+          cmake -S deps/Effekseer -B deps/Effekseer/build -A x64 `
+            -DCMAKE_INSTALL_PREFIX="$STAGE" `
+            -DUSE_MSVC_RUNTIME_LIBRARY_DLL=OFF `
+            -DBUILD_EXAMPLES=OFF -DBUILD_VIEWER=OFF -DBUILD_EDITOR=OFF `
+            -DBUILD_TOOLS=OFF -DBUILD_GL=OFF -DBUILD_DX9=OFF -DBUILD_DX11=OFF -DBUILD_DX12=OFF `
+            -DUSE_OPENAL=OFF -DUSE_XAUDIO2=OFF -DUSE_DSOUND=OFF
+          cmake --build deps/Effekseer/build --config Release --parallel
+          cmake --install deps/Effekseer/build --config Release
+
+          git clone --depth 1 https://github.com/recastnavigation/recastnavigation.git deps/recastnavigation
+          cmake -S deps/recastnavigation -B deps/recastnavigation/build -A x64 `
+            -DCMAKE_INSTALL_PREFIX="$STAGE" `
+            -DCMAKE_POLICY_DEFAULT_CMP0091=NEW `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
+            -DRECASTNAVIGATION_DEMO=OFF -DRECASTNAVIGATION_EXAMPLES=OFF -DRECASTNAVIGATION_TESTS=OFF
+          cmake --build deps/recastnavigation/build --config Release --parallel
+          cmake --install deps/recastnavigation/build --config Release
+
+          git clone https://github.com/godotengine/godot-cpp.git deps/godot-cpp
+          git -C deps/godot-cpp checkout ${{ env.GODOT_CPP_COMMIT }}
+
+      - name: Build subway_core (Windows debug & release .dll)
+        shell: pwsh
+        run: |
+          $STAGE = "$PWD/stage" -replace '\\','/'
+          $GCPP = "$PWD/deps/godot-cpp" -replace '\\','/'
+          foreach ($MODE in @("release", "debug")) {
+            cmake -S native -B "native/build_win_$MODE" -A x64 `
+              -DCMAKE_PREFIX_PATH="$STAGE" `
+              -DGODOT_CPP_DIR="$GCPP" `
+              -DSUBWAY_TARGET_PLATFORM=windows `
+              -DSUBWAY_TARGET_BUILD="$MODE" `
+              -DSUBWAY_TARGET_ARCH=x86_64
+            cmake --build "native/build_win_$MODE" --config Release --parallel
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subway-core-windows
+          path: project/addons/subway_core/bin/libsubway_core.windows.*.dll
+
+  build-android:
+    name: Build Android arm64 (.so)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools & resolve Android NDK
+        run: |
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build
+          NDK_PATH="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT}}}"
+          if [ -z "$NDK_PATH" ] || [ ! -d "$NDK_PATH" ]; then
+            NDK_PATH=$(ls -d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n 1)
+          fi
+          echo "NDK_PATH=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "Using Android NDK: $NDK_PATH"
+
+      - name: Cross-compile JoltPhysics, Effekseer, Recast, godot-cpp (arm64-v8a)
+        run: |
+          mkdir -p deps stage
+          STAGE="$PWD/stage"
+          TOOLCHAIN="$NDK_PATH/build/cmake/android.toolchain.cmake"
+          COMMON_ANDROID="-DCMAKE_TOOLCHAIN_FILE=$TOOLCHAIN -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_static"
+
+          git clone --depth 1 https://github.com/jrouwe/JoltPhysics.git deps/JoltPhysics
+          cmake -S deps/JoltPhysics/Build -B deps/JoltPhysics/build -G Ninja \
+            $COMMON_ANDROID -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$STAGE" \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DINTERPROCEDURAL_OPTIMIZATION=OFF \
+            -DENABLE_ALL_WARNINGS=OFF -DTARGET_HELLO_WORLD=OFF -DTARGET_UNIT_TESTS=OFF \
+            -DTARGET_PERFORMANCE_TEST=OFF -DTARGET_SAMPLES=OFF -DTARGET_VIEWER=OFF
+          cmake --build deps/JoltPhysics/build -j$(nproc) --target Jolt
+          cmake --install deps/JoltPhysics/build
+
+          git clone --depth 1 https://github.com/effekseer/Effekseer.git deps/Effekseer
+          cmake -S deps/Effekseer -B deps/Effekseer/build -G Ninja \
+            $COMMON_ANDROID -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$STAGE" \
+            -DBUILD_EXAMPLES=OFF -DBUILD_VIEWER=OFF -DBUILD_EDITOR=OFF \
+            -DBUILD_TOOLS=OFF -DBUILD_GL=OFF -DUSE_OPENAL=OFF
+          cmake --build deps/Effekseer/build -j$(nproc)
+          cmake --install deps/Effekseer/build
+
+          git clone --depth 1 https://github.com/recastnavigation/recastnavigation.git deps/recastnavigation
+          cmake -S deps/recastnavigation -B deps/recastnavigation/build -G Ninja \
+            $COMMON_ANDROID -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$STAGE" \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DRECASTNAVIGATION_DEMO=OFF \
+            -DRECASTNAVIGATION_EXAMPLES=OFF -DRECASTNAVIGATION_TESTS=OFF
+          cmake --build deps/recastnavigation/build -j$(nproc)
+          cmake --install deps/recastnavigation/build
+
+          git clone https://github.com/godotengine/godot-cpp.git deps/godot-cpp
+          git -C deps/godot-cpp checkout ${{ env.GODOT_CPP_COMMIT }}
+
+      - name: Cross-compile subway_core (Android arm64 debug & release .so)
+        run: |
+          STAGE="$PWD/stage"
+          TOOLCHAIN="$NDK_PATH/build/cmake/android.toolchain.cmake"
+          for MODE in release debug; do
+            cmake -S native -B "native/build_android_${MODE}" -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+              -DANDROID_ABI=arm64-v8a \
+              -DANDROID_PLATFORM=android-24 \
+              -DANDROID_STL=c++_static \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_PREFIX_PATH="$STAGE" \
+              -DGODOT_CPP_DIR="$PWD/deps/godot-cpp" \
+              -DSUBWAY_TARGET_PLATFORM=android \
+              -DSUBWAY_TARGET_BUILD="${MODE}" \
+              -DSUBWAY_TARGET_ARCH=arm64
+            cmake --build "native/build_android_${MODE}" -j$(nproc)
+          done
+          "$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded \
+            project/addons/subway_core/bin/libsubway_core.android.*.so
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subway-core-android
+          path: project/addons/subway_core/bin/libsubway_core.android.*.so
+
+  package-and-release:
+    name: Export Android APK & Package Windows/Linux Releases
+    runs-on: ubuntu-24.04
+    needs: [build-linux, build-windows, build-android]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all compiled subway_core artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: subway-core-*
+          path: project/addons/subway_core/bin/
+          merge-multiple: true
+
+      - name: Bundle Terrain3D & godot_voxel binaries (Windows, Linux, Android arm64)
+        run: |
+          curl -sSL "https://github.com/TokisanGames/Terrain3D/releases/download/${TERRAIN3D_TAG}/Terrain3D_${TERRAIN3D_TAG}.zip" -o terrain3d.zip
+          unzip -o terrain3d.zip \
+            'addons/terrain_3d/bin/libterrain.windows.*.x86_64.dll' \
+            'addons/terrain_3d/bin/libterrain.linux.*.x86_64.so' \
+            'addons/terrain_3d/bin/libterrain.android.*.arm64.so' \
+            -d project/
+
+          curl -sSL "https://github.com/Zylann/godot_voxel/releases/download/${VOXEL_TAG}/GodotVoxelExtension.zip" -o voxel.zip
+          unzip -o voxel.zip \
+            'addons/zylann.voxel/bin/libvoxel.windows.*.x86_64.dll' \
+            'addons/zylann.voxel/bin/libvoxel.linux.*.x86_64.so' \
+            'addons/zylann.voxel/bin/libvoxel.android.*.arm64.so' \
+            -d project/
+
+      - name: Install Godot 4.6.3 & Export Templates
+        run: |
+          sudo apt-get update && sudo apt-get install -y openjdk-17-jdk-headless unzip zip
+          curl -sSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o godot.zip
+          unzip -o godot.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          curl -sSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o templates.tpz
+          unzip -o -j templates.tpz 'templates/*' -d "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+
+      - name: Configure Android debug keystore & export signed APK + Windows/Linux builds
+        run: |
+          mkdir -p dist "$HOME/.config/godot"
+          keytool -genkey -v -keystore "$PWD/debug.keystore" -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=SubwayDash3D, OU=Dev, O=SubwayDash, L=Casablanca, S=MA, C=MA"
+
+          cat <<EOF > "$HOME/.config/godot/editor_settings-4.6.tres"
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/debug_keystore = "$PWD/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+          # Import project first so all textures (ETC2/ASTC) & GLB models are baked cleanly
+          ./"Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path project --import
+
+          # Export Android arm64 APK (ready to install directly on Android phones!)
+          ./"Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path project --export-debug "Android" "$PWD/dist/SubwayDash3D-Android-arm64.apk"
+
+          # Export standalone Windows executable & Linux binary
+          ./"Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path project --export-release "Windows Desktop" "$PWD/dist/SubwayDash3D-Windows-x86_64.exe"
+          ./"Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path project --export-release "Linux" "$PWD/dist/SubwayDash3D-Linux-x86_64.x86_64"
+
+          # Zip standalone Windows build + ready-to-open full Godot 4.6 project
+          (cd dist && zip -r SubwayDash3D-Windows-x86_64.zip SubwayDash3D-Windows-x86_64.exe *.dll *.pck 2>/dev/null || zip -r SubwayDash3D-Windows-x86_64.zip SubwayDash3D-Windows-x86_64.exe)
+          zip -r dist/SubwayDash3D-Godot46-Project.zip project -x 'project/.godot/*'
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SubwayDash3D-Releases
+          path: |
+            dist/SubwayDash3D-Android-arm64.apk
+            dist/SubwayDash3D-Windows-x86_64.zip
+            dist/SubwayDash3D-Godot46-Project.zip
+
+      - name: Publish Public GitHub Release (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Subway Dash 3D (Godot 4.6 — 5-Tool Build)
+          body: |
+            ### Subway Dash 3D — Rebuilt in Godot 4.6 with All 5 Native Tools
+            - **Android Phone**: Download `SubwayDash3D-Android-arm64.apk` and install directly on Android (arm64-v8a).
+            - **Windows PC (Playable)**: Download `SubwayDash3D-Windows-x86_64.zip`, unzip, and run `SubwayDash3D-Windows-x86_64.exe`.
+            - **Godot 4.6 Project (Windows/Linux/Android)**: Download `SubwayDash3D-Godot46-Project.zip` with all prebuilt `.dll` and `.so` binaries for `subway_core` (JoltPhysics + Effekseer + Recast), `Terrain3D`, and `godot_voxel`.
+          files: |
+            dist/SubwayDash3D-Android-arm64.apk
+            dist/SubwayDash3D-Windows-x86_64.zip
+            dist/SubwayDash3D-Godot46-Project.zip
+          make_latest: true
